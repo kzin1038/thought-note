@@ -1,4 +1,5 @@
 "use client";
+
 import { useState, useEffect } from "react";
 
 type Note = {
@@ -6,6 +7,53 @@ type Note = {
   content: string;
 };
 
+/* -----------------------------
+   Processor（AIもどきエンジン）
+----------------------------- */
+const processEngine = (input: string, mode: string) => {
+  if (!input) return "";
+
+  switch (mode) {
+    case "clear":
+      return input.trim();
+
+    case "summary":
+      return input
+        .split("。")
+        .filter(Boolean)
+        .map((t) => "・" + t.trim())
+        .join("\n");
+
+    case "action":
+      return (
+        input
+          .split("。")
+          .filter(Boolean)
+          .map((t, i) => `${i + 1}. ${t.trim()}`)
+          .join("\n") +
+        "\n\n→ 今日やるならどれ？"
+      );
+
+    case "reflect":
+      return `🧠 Reflect
+
+${input.trim()}
+
+---
+まず、ここまで考えているのは大事なこと。
+
+・今感じているのは「事実」？それとも「予想」？
+・いちばん引っかかっているポイントは？
+・今日できる小さな一歩は？`;
+
+    default:
+      return input;
+  }
+};
+
+/* -----------------------------
+   Page Component
+----------------------------- */
 export default function Home() {
   const [text, setText] = useState("");
   const [result, setResult] = useState("");
@@ -19,70 +67,37 @@ export default function Home() {
     reflect: "頭の中を整理し、自分で考えるヒントを出します。"
   };
 
+  /* LocalStorage読み込み */
   useEffect(() => {
+    if (typeof window === "undefined") return;
+
     const saved = localStorage.getItem("notes");
     if (saved) setNotes(JSON.parse(saved));
   }, []);
 
+  /* メモ保存 */
   const saveNote = () => {
     if (!result) return;
+
     const newNotes = [...notes, { id: Date.now(), content: result }];
     setNotes(newNotes);
+
     localStorage.setItem("notes", JSON.stringify(newNotes));
   };
 
+  /* AIもどき処理 */
   const processText = () => {
-    if (!text) return;
-
-    let output = "";
-
-    switch (mode) {
-      case "clear":
-        output = text.trim();
-        break;
-
-      case "summary":
-        output = text
-          .split("。")
-          .filter(Boolean)
-          .map((t) => "・" + t.trim())
-          .join("\n");
-        break;
-
-      case "action":
-        output =
-          text
-            .split("。")
-            .filter(Boolean)
-            .map((t, i) => `${i + 1}. ${t.trim()}`)
-            .join("\n") +
-          "\n\n→ 今日やるならどれ？";
-        break;
-
-      case "reflect":
-        output =
-          "🧠 Reflect\n\n" +
-          text.trim() +
-          "\n\n---\n" +
-          "まず、ここまで考えているのは大事なこと。\n\n" +
-          "・今感じているのは「事実」？それとも「予想」？\n" +
-          "・いちばん引っかかっているポイントは？\n" +
-          "・今日できる小さな一歩は？";
-        break;
-
-      default:
-        output = text;
-    }
-
-    setResult(output);
+    setResult(processEngine(text, mode));
   };
 
+  /* クリップボード */
   const copyToClipboard = async () => {
     if (!result) return;
     await navigator.clipboard.writeText(result);
     alert("コピーしました！");
   };
 
+  /* 音声入力 */
   const startVoiceInput = () => {
     const SpeechRecognition =
       (window as any).SpeechRecognition ||
@@ -105,11 +120,13 @@ export default function Home() {
   return (
     <main className="min-h-screen p-6 bg-gray-100">
       <h1 className="text-2xl font-bold mb-2">🧠 思考OS</h1>
+
       <p className="text-sm text-gray-600 mb-6">
         話すだけで、思考は整理できる。
       </p>
 
       <textarea
+        autoFocus
         className="w-full p-4 rounded-xl border mb-4"
         rows={4}
         placeholder="考えていることをそのまま書いてみよう..."
@@ -117,6 +134,7 @@ export default function Home() {
         onChange={(e) => setText(e.target.value)}
       />
 
+      {/* ボタン群 */}
       <div className="flex gap-2 mb-4 flex-wrap">
         <button
           onClick={startVoiceInput}
@@ -147,16 +165,20 @@ export default function Home() {
         </button>
       </div>
 
+      {/* モード選択 */}
       <div className="flex gap-2 mb-2 flex-wrap">
         <button onClick={() => setMode("clear")} className="px-3 py-1 bg-white rounded-xl border">
           ✍️ Clear
         </button>
+
         <button onClick={() => setMode("summary")} className="px-3 py-1 bg-white rounded-xl border">
           🗂 Summary
         </button>
+
         <button onClick={() => setMode("action")} className="px-3 py-1 bg-white rounded-xl border">
           ✅ Action
         </button>
+
         <button onClick={() => setMode("reflect")} className="px-3 py-1 bg-white rounded-xl border">
           🧠 Reflect
         </button>
@@ -177,7 +199,10 @@ export default function Home() {
       {notes.map((note) => (
         <div
           key={note.id}
-          onClick={() => setText(note.content)}
+          onClick={() => {
+            setText(note.content);
+            setResult(note.content);
+          }}
           className="bg-white p-3 rounded-xl shadow mb-2 cursor-pointer"
         >
           {note.content.slice(0, 60)}...
